@@ -1,80 +1,172 @@
 {
-  "validatedAt": "2026-11-13T15:02:52.813Z",
-  "schemaSource": "Egonex-AI/Understand-Anything@532a2e97dc007104f9a1b8d11b6cc16ae7c8cd3a",
+  "validatedAt": "2026-12-19T14:53:25.131003Z",
+  "sourceCommit": "bbb47b95d8b25692d782f1b950eccd1689a4a2d2",
+  "schemaSource": "https://github.com/Egonex-AI/Understand-Anything/blob/532a2e97dc007104f9a1b8d11b6cc16ae7c8cd3a/understand-anything-plugin/packages/core/src/schema.ts",
   "passed": true,
   "issues": [],
   "warnings": [
-    "2102 个节点没有解析到关系；独立快照、配置或解析器不支持的文件可能出现此情况。"
+    "有 568 个节点没有边，已保留其文件说明和架构归属。"
   ],
   "stats": {
-    "analyzedFiles": 10183,
-    "coveredFiles": 10183,
-    "fileCategories": {
-      "code": 9149,
-      "config": 618,
-      "docs": 263,
-      "script": 35,
-      "data": 82,
-      "infra": 31,
-      "markup": 5
-    },
-    "totalNodes": 68121,
-    "totalEdges": 129845,
+    "totalNodes": 79509,
+    "totalEdges": 159393,
     "nodeTypes": {
-      "file": 9189,
-      "class": 9510,
-      "function": 48282,
+      "file": 10197,
+      "class": 10795,
+      "function": 57116,
       "pipeline": 29,
-      "table": 114,
-      "schema": 113,
-      "config": 618,
-      "document": 264,
-      "service": 1,
-      "endpoint": 1
+      "step": 109,
+      "table": 84,
+      "schema": 173,
+      "config": 645,
+      "document": 345,
+      "service": 4,
+      "endpoint": 12
     },
     "edgeTypes": {
-      "imports": 10530,
-      "contains": 67459,
-      "exports": 27742,
-      "calls": 21415,
-      "tested_by": 34,
-      "defines_schema": 128,
-      "documents": 45,
-      "related": 880,
-      "configures": 380,
-      "depends_on": 1232
+      "imports": 12041,
+      "contains": 68205,
+      "exports": 33422,
+      "calls": 38628,
+      "depends_on": 1725,
+      "related": 2144,
+      "defines_schema": 1063,
+      "triggers": 20,
+      "documents": 134,
+      "configures": 383,
+      "tested_by": 1628
     },
-    "expectedImports": 10530,
+    "physicalFiles": 11304,
+    "rangeChecks": 68205,
+    "significantSymbols": 67871,
+    "matchedSignificantSymbols": 67871,
+    "checkedExports": 33422,
+    "missingExportEdges": 0,
+    "resolvedImports": 12041,
+    "correctedSelfImports": 2,
+    "orphanCount": 568,
+    "orphansByLanguage": {
+      "bazel": 35,
+      "unknown": 25,
+      "toml": 16,
+      "s": 1,
+      "codexpolicy": 1,
+      "stderr": 3,
+      "shell": 18,
+      "markdown": 174,
+      "typescript": 7,
+      "txt": 95,
+      "patch": 36,
+      "json": 33,
+      "yaml": 39,
+      "powershell": 4,
+      "bzl": 14,
+      "snap": 23,
+      "rust": 19,
+      "python": 3,
+      "xml": 6,
+      "nix": 2,
+      "manifest": 1,
+      "sha256": 2,
+      "jsonl": 1,
+      "cmake": 1,
+      "marker": 1,
+      "tpl": 2,
+      "c": 1,
+      "typed": 1,
+      "javascript": 1,
+      "csv": 1,
+      "batch": 1,
+      "ipynb": 1
+    },
+    "duplicateNodeIds": 0,
+    "duplicateEdges": 0,
+    "selfEdges": 0,
+    "danglingEdges": 0,
+    "invalidLineRanges": 0,
+    "unscannedPaths": 0,
+    "missingFileNodes": 0,
     "totalLayers": 10,
-    "layerAssignedNodes": 10329,
     "tourSteps": 15,
-    "orphanNodes": 2102
+    "layerSummary": [
+      {
+        "name": "用户界面与 SDK",
+        "fileNodes": 3698,
+        "allMembers": 3698
+      },
+      {
+        "name": "应用服务与会话接入",
+        "fileNodes": 581,
+        "allMembers": 581
+      },
+      {
+        "name": "协议与类型契约",
+        "fileNodes": 1462,
+        "allMembers": 1519
+      },
+      {
+        "name": "代理编排与上下文",
+        "fileNodes": 1833,
+        "allMembers": 1833
+      },
+      {
+        "name": "工具扩展与代码运行时",
+        "fileNodes": 1022,
+        "allMembers": 1022
+      },
+      {
+        "name": "执行环境与安全隔离",
+        "fileNodes": 678,
+        "allMembers": 685
+      },
+      {
+        "name": "模型与云服务接入",
+        "fileNodes": 448,
+        "allMembers": 448
+      },
+      {
+        "name": "会话状态与持久化",
+        "fileNodes": 460,
+        "allMembers": 568
+      },
+      {
+        "name": "共享运行基础设施",
+        "fileNodes": 667,
+        "allMembers": 679
+      },
+      {
+        "name": "工程构建与仓库文档",
+        "fileNodes": 455,
+        "allMembers": 456
+      }
+    ],
+    "tourReferences": 56
   },
   "orphanExamples": [
-    "pipeline:.github/workflows/bazel.yml",
-    "pipeline:.github/workflows/blob-size-policy.yml",
-    "pipeline:.github/workflows/blocking-ci.yml",
-    "pipeline:.github/workflows/cargo-deny.yml",
-    "pipeline:.github/workflows/cla.yml",
-    "pipeline:.github/workflows/close-stale-contributor-prs.yml",
-    "pipeline:.github/workflows/codespell.yml",
-    "pipeline:.github/workflows/issue-deduplicator.yml",
-    "pipeline:.github/workflows/issue-labeler.yml",
-    "pipeline:.github/workflows/issue-translator.yml",
-    "pipeline:.github/workflows/postmerge-ci.yml",
-    "pipeline:.github/workflows/python-runtime-build.yml",
-    "pipeline:.github/workflows/python-runtime-release.yml",
-    "pipeline:.github/workflows/python-sdk-build.yml",
-    "pipeline:.github/workflows/python-sdk-cli-release.yml",
-    "pipeline:.github/workflows/python-sdk-release.yml",
-    "pipeline:.github/workflows/r2-release.yml",
-    "pipeline:.github/workflows/repo-checks.yml",
-    "pipeline:.github/workflows/rust-ci-full-nextest-platform.yml",
-    "pipeline:.github/workflows/rust-ci-full.yml"
+    "config:.cargo/config.toml",
+    "config:.github/ISSUE_TEMPLATE/1-codex-app.yml",
+    "config:.github/ISSUE_TEMPLATE/2-extension.yml",
+    "config:.github/ISSUE_TEMPLATE/3-cli.yml",
+    "config:.github/ISSUE_TEMPLATE/4-bug-report.yml",
+    "config:.github/ISSUE_TEMPLATE/5-feature-request.yml",
+    "config:.github/ISSUE_TEMPLATE/6-docs-issue.yml",
+    "config:.github/actions/build-bazel-package-binaries/action.yml",
+    "config:.github/actions/build-bazel-release/action.yml",
+    "config:.github/actions/build-cargo-package-binaries/action.yml"
   ],
+  "officialInlineValidationIssues": 0,
+  "officialInlineValidationWarnings": 568,
+  "knowledgeGraphSchemaValidated": true,
+  "validateGraphIssues": [],
+  "fingerprintContentHashesVerified": 11304,
+  "graphCoverageOfScan": "100%",
   "artifactSha256": {
-    "knowledge-graph.json": "befef8ddc005e02bdec5a6372457624d1481ff2ba9db0d3ded8c6e6885c38916",
-    "fingerprints.json": "ad89abee7fd7bd839b7fc3177030afcea95717bde2ca03f3d86160be5a5870a6"
-  },
-  "officialInlineValidationIssues": 0
+    "knowledge-graph.json": "4d8ea1d64a1fae4369aaba7d853bf11fa443d5c73edf8e2ee5b661311a88aa50",
+    "fingerprints.json": "301d8051bf9ad9435aac22f45e4e5f86beaa85cce5cc4c07db883d99ecbbac16",
+    "intermediate/scan-result.json": "ebb44175cfa3c9c382bc1c6b98810b369f02d6901cbbc849afe567ebc2c04be7",
+    "meta.json": "3d8de40fba9ffdd15fc072fcb74f7ab8205fa96a34b0bba0ac6556a3d5459bda",
+    "review-evidence.json": "a53f542f72329403516e74a19300870a9393005c4afca2b82c6c0cd70b6ce071",
+    "analysis-report.json": "404e4d2c818f41ec6678def4ca158c2a6a4fec5ecf4423d2991ddfa9eeb9271a",
+    "dashboard-check.json": "e8a1082a7a1571ffd8a14e5421d31e42fe2595cd616d77e2ff87cb3a5968e038"
+  }
 }
