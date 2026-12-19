@@ -28,53 +28,49 @@ fn editor() -> AsyncQuestions {
 }
 
 #[test]
-fn taking_pending_drafts_preserves_order_expands_pastes_and_skips_blank_drafts() {
+fn completed_requests_keep_large_pastes_and_confirmed_choices_but_drop_untouched_requests() {
     let mut editor = editor();
-    editor.state.pending[0].question.title = "First\n\n".into();
     editor.set_expanded(/*expanded*/ true);
     let large_answer = "typed answer ".repeat(/*n*/ 200);
     editor.handle_paste(large_answer.clone());
     editor.navigate(/*forward*/ true);
     editor.handle_key_event(KeyEvent::from(KeyCode::Char('2')));
     editor.handle_paste(" other answer ".into());
+    editor.append("choice", &[question("Third", Some(vec!["Named".into()]))]);
     editor.append("blank", &[question("Blank?", /*options*/ None)]);
+    editor.navigate(/*forward*/ true);
+    editor.handle_paste("obsolete Other draft".into());
+    editor.select_option(/*index*/ 0);
+    render_editor(&editor, /*width*/ 80, /*height*/ 20);
+    editor.handle_key_event(KeyCode::Char('1').into());
+    assert_eq!(editor.current_question().unwrap().title, "Blank?");
 
-    assert_eq!(
-        editor.take_pending_drafts(),
-        vec![
-            format!("> First\n>\n\n{}", large_answer.trim()),
-            "> Second\n\nother answer".to_string()
-        ]
-    );
-    assert_eq!((editor.unanswered_count(), editor.expanded), (0, false));
+    editor.turn_completed("first-turn");
+    assert_eq!(editor.unanswered_count(), 3);
+    assert!(editor.expanded);
     assert!(editor.submission.is_none());
-}
-
-#[test]
-fn taking_pending_drafts_bounds_question_titles_without_truncating_answers() {
-    for (character, retained_count) in [("a", 512), ("界", 170), ("\x07", 0)] {
-        let mut editor = editor();
-        editor.state.pending[0].question.title =
-            character.repeat(codex_protocol::user_input::MAX_USER_INPUT_TEXT_CHARS + 1);
-        let answer = "typed answer ".repeat(/*n*/ 200);
-        editor.handle_paste(answer.clone());
-
-        assert_eq!(
-            editor.take_pending_drafts(),
-            vec![format!(
-                "> {}…\n\n{}",
-                character.repeat(retained_count),
-                answer.trim(),
-            )]
-        );
-    }
+    assert_eq!(
+        editor.state.pending[0].draft.text_with_pending(),
+        large_answer
+    );
+    assert_eq!(
+        editor.state.pending[1].draft.text_with_pending(),
+        " other answer "
+    );
+    assert_eq!(
+        editor.state.pending[2].answer,
+        DraftAnswer::Choice("Named".into())
+    );
+    editor.expire_before_turn("next-turn");
+    assert_eq!((editor.unanswered_count(), editor.expanded), (0, false));
 }
 
 #[test]
 fn replay_preserves_drafts_and_does_not_reopen_handled_questions() {
     let mut original = editor();
     original.set_expanded(/*expanded*/ true);
-    original.accept_answer();
+    let first = original.state.pending[0].question_id.clone();
+    original.remove_questions(&[first]);
     original.handle_key_event(KeyEvent::from(KeyCode::Char('2')));
     let saved = original.capture();
     for replay_first in [false, true] {
@@ -85,9 +81,14 @@ fn replay_preserves_drafts_and_does_not_reopen_handled_questions() {
         restored.restore(saved.clone());
         restored.append("message", &[question("First", /*options*/ None)]);
         assert_eq!(restored.capture(), saved);
-        restored.accept_answer();
+        restored.handle_paste("custom".into());
+        restored.go_next_or_submit();
+        let submitted = restored.submission.take().unwrap();
+        restored.append("late", &[question("Late", /*options*/ None)]);
+        restored.remove_questions(&submitted.question_ids);
         restored.append("message", &[question("First", /*options*/ None)]);
-        assert_eq!(restored.unanswered_count(), 0);
+        assert_eq!(restored.unanswered_count(), 1);
+        assert_eq!(restored.current_question().unwrap().title, "Late");
     }
 }
 
@@ -277,6 +278,17 @@ fn selected_other_renders_as_a_dim_placeholder() {
     assert_eq!(editor.composer.current_text(), "");
 }
 
+fn page_to(editor: &mut AsyncQuestions, buffer: &mut Buffer, end: &str) {
+    for _ in 0..12 {
+        if buffer_text(buffer).contains(end) {
+            return;
+        }
+        editor.handle_key_event(KeyCode::PageDown.into());
+        editor.render(buffer.area, buffer);
+    }
+    panic!("paging did not reveal {end}");
+}
+
 fn buffer_text(buffer: &ratatui::buffer::Buffer) -> String {
     (buffer.area.y..buffer.area.bottom())
         .map(|y| {
@@ -313,7 +325,7 @@ fn question_choice_remaps_paging_and_inline_feedback() {
     assert_eq!(editor.selected_option_index(), Some(1));
     let mut buffer = render_editor(&editor, /*width*/ 50, /*height*/ 12);
     let area = buffer.area;
-    let visible = editor.visible_options.get().1;
+    let visible = editor.option_viewport.borrow().visible.len();
     assert_eq!(visible, 2);
     editor.handle_key_event(KeyEvent::from(KeyCode::PageDown));
     assert_eq!(editor.selected_option_index(), Some(1 + visible));
@@ -372,6 +384,30 @@ fn question_other_remains_visible_at_nine_columns_and_distinguishes_named_other(
 }
 
 #[test]
+fn horizontally_clipped_choice_cannot_be_submitted() {
+    let mut editor = editor();
+    editor.state.pending.remove(/*index*/ 0);
+    editor.state.pending[0].question.options = Some(vec!["界".into(), "x".into()]);
+    editor.restore_current_draft();
+
+    let area = Rect::new(0, 0, 6, 4);
+    let mut buffer = Buffer::empty(area);
+    editor.render_scrollable_options(area, &mut buffer, &editor.option_rows(area.width));
+    editor.go_next_or_submit();
+    assert!(editor.submission.is_none());
+    // A numbered shortcut still submits another choice that was fully painted.
+    editor.handle_key_event(KeyCode::Char('2').into());
+    assert!(editor.submission.take().is_some());
+
+    editor.select_option(/*index*/ 0);
+    let area = Rect::new(0, 0, 8, 4);
+    let mut buffer = Buffer::empty(area);
+    editor.render_scrollable_options(area, &mut buffer, &editor.option_rows(area.width));
+    editor.go_next_or_submit();
+    assert!(editor.submission.is_some());
+}
+
+#[test]
 fn question_options_reserve_wrapped_height_at_the_width_boundary() {
     let mut editor = editor();
     editor.state.pending.remove(/*index*/ 0);
@@ -382,18 +418,19 @@ fn question_options_reserve_wrapped_height_at_the_width_boundary() {
     // The five-column option prefix makes each named choice exactly 21 columns.
     assert_eq!(
         (
-            editor.options_required_height(/*width*/ 20),
-            editor.options_required_height(/*width*/ 21),
+            editor.answer_height(/*width*/ 20, &editor.option_rows(/*width*/ 20)),
+            editor.answer_height(/*width*/ 21, &editor.option_rows(/*width*/ 21)),
         ),
         (5, 3)
     );
     let width = 24;
     let buffer = render_editor(&editor, width, editor.desired_height(width));
-    assert_eq!(editor.visible_options.get(), (0, 3));
+    assert_eq!(editor.option_viewport.borrow().visible, 0..3);
 
+    editor.restore_current_draft();
     // Two padding rows and the question leave only one line of the selected two-line option.
     let clipped = render_editor(&editor, width, /*height*/ 4);
-    assert_eq!(editor.visible_options.get(), (0, 0));
+    assert_eq!(editor.option_viewport.borrow().visible, 0..0);
     editor.go_next_or_submit();
     assert!(editor.submission.is_none());
     insta::assert_snapshot!(
@@ -419,8 +456,8 @@ fn question_other_excludes_clipped_options_at_the_width_boundary() {
         /*x*/ 0, /*y*/ 0, /*width*/ 20, /*height*/ 2,
     );
     let mut buffer = Buffer::empty(area);
-    editor.render_inline_options(area, &mut buffer);
-    assert_eq!(editor.visible_options.get(), (0, 0));
+    editor.render_inline_options(area, &mut buffer, &editor.option_rows(area.width));
+    assert_eq!(editor.option_viewport.borrow().visible, 0..0);
     insta::assert_snapshot!(
         "question_other_clipped_width_boundary",
         buffer_text(&buffer)
@@ -468,19 +505,22 @@ fn question_wrapped_options_and_other_share_the_text_indent() {
     assert_eq!(editor.options().len(), 32);
     render_editor(&editor, /*width*/ 50, /*height*/ 10);
     let height = editor.desired_height(/*width*/ 50);
-    assert_eq!(editor.visible_options.get().1, 2);
+    assert_eq!(editor.option_viewport.borrow().visible.len(), 2);
     editor.handle_key_event(KeyEvent::from(KeyCode::End));
     assert_eq!(editor.desired_height(/*width*/ 50), height);
     assert_eq!(
         editor.current_answer().unwrap().options_state,
         ScrollState {
             selected_idx: Some(editor.options_len() - 1),
-            scroll_top: editor.options_len() - editor.visible_options.get().1,
+            scroll_top: editor.options_len() - editor.option_viewport.borrow().visible.len(),
         }
     );
     editor.handle_key_event(KeyEvent::from(KeyCode::Up));
     render_editor(&editor, /*width*/ 80, /*height*/ 80);
-    assert_eq!(editor.visible_options.get(), (0, editor.options_len()));
+    assert_eq!(
+        editor.option_viewport.borrow().visible,
+        0..editor.options_len()
+    );
     editor.state.pending[editor.state.current_idx]
         .question
         .title = "Long question ".repeat(3 * 65_536);
@@ -588,6 +628,19 @@ fn named_choices_share_selection_while_other_keeps_its_inline_cursor() {
         },
         || {
             let mut editor = editor();
+            let buffer = render_editor(&editor, /*width*/ 40, /*height*/ 16);
+            let cursor = editor.cursor_pos(buffer.area).unwrap();
+            assert_eq!(buffer[cursor].bg, buffer[(0, 0)].bg);
+            let row = buffer_text(&buffer)
+                .lines()
+                .position(|row| row.contains("enter next"))
+                .unwrap();
+            let key = &buffer[(2, row as u16)];
+            let hint = crate::footer_hint::shortcut("enter", "next");
+            assert_eq!(
+                key.fg,
+                crate::style::readable_color_on(hint.spans[0].style.fg.unwrap(), Some(key.bg))
+            );
             editor.navigate(/*forward*/ true);
             editor.state.pending[1].question.options =
                 Some(vec!["*Named* [guide](https://example.com)".into()]);
@@ -607,6 +660,7 @@ fn named_choices_share_selection_while_other_keeps_its_inline_cursor() {
                 let buffer = render_editor(&editor, width, /*height*/ 16);
                 let cursor = editor.cursor_pos(buffer.area).unwrap();
                 assert_eq!(buffer[cursor].symbol(), "O");
+                assert_eq!(buffer[cursor].bg, buffer[(0, 0)].bg);
                 assert_ne!(
                     buffer[cursor].bg,
                     crate::bottom_pane::selection_style().bg.unwrap()
@@ -614,6 +668,17 @@ fn named_choices_share_selection_while_other_keeps_its_inline_cursor() {
             }
         },
     );
+}
+
+#[test]
+fn resolving_another_question_preserves_the_displayed_choice() {
+    let mut editor = editor();
+    editor.navigate(/*forward*/ true);
+    render_editor(&editor, /*width*/ 40, /*height*/ 12);
+    let first_id = editor.state.pending[0].question_id.clone();
+    assert!(!editor.resolve_answers(&[first_id]));
+    editor.go_next_or_submit();
+    assert!(editor.submission.is_some());
 }
 
 #[test]
@@ -649,10 +714,132 @@ fn oversized_question_ids_keep_questions_answerable_without_echoing_the_id() {
     assert_eq!(editor.unanswered_count(), 1);
     editor.set_expanded(/*expanded*/ true);
     editor.handle_paste("Answer".into());
-    render_editor(&editor, /*width*/ 80, /*height*/ 20);
+    editor.append("skip", &[question("Skip?", /*options*/ None)]);
+    let submitted = editor.state.pending[0].question_id.clone();
+    let skipped = editor.state.pending[1].question_id.clone();
     editor.go_next_or_submit();
-    let Some(QuestionSubmission::Submit(reply)) = editor.submission else {
-        panic!("submitted answer");
-    };
-    assert_eq!(reply, "> Question\n\nAnswer");
+    render_editor(&editor, /*width*/ 80, /*height*/ 12);
+    editor.skip();
+    let submission = editor.submission.expect("submitted answer");
+    assert_eq!(submission.question_ids, [submitted, skipped]);
+    assert_eq!(submission.text, "> Question\n\nAnswer");
+}
+
+#[test]
+fn scrolling_an_oversized_choice_preserves_selection_and_requires_reading_every_line() {
+    let mut editor = editor();
+    editor.state.pending.remove(/*index*/ 0);
+    editor.state.pending[0].question.options = Some(vec![
+        "Preceding choice".into(),
+        format!("Line 1.\n\n{}End of choice.", "More.\n\n".repeat(12)),
+        "Second choice".into(),
+    ]);
+    editor.select_option(/*index*/ 1);
+    let mut buffer = render_editor(&editor, /*width*/ 40, /*height*/ 12);
+    let area = buffer.area;
+    // Repeated page keys before painting must not authorize skipped middle lines.
+    for _ in 0..2 {
+        editor.handle_key_event(KeyCode::PageDown.into());
+    }
+    editor.render(area, &mut buffer);
+    editor.go_next_or_submit();
+    assert!(editor.submission.is_none());
+
+    for _ in 0..2 {
+        editor.handle_key_event(KeyCode::PageUp.into());
+    }
+    editor.render(area, &mut buffer);
+    editor.handle_key_event(KeyCode::PageDown.into());
+    editor.render(area, &mut buffer);
+    assert!(!buffer_text(&buffer).contains("Line 1."));
+    page_to(&mut editor, &mut buffer, "End of choice.");
+    assert_eq!(editor.selected_option_index(), Some(1));
+    // Returning to the start must not scroll above this choice and revoke submission.
+    for _ in 0..12 {
+        if buffer_text(&buffer).contains("Line 1.") {
+            break;
+        }
+        editor.handle_key_event(KeyCode::PageUp.into());
+        editor.render(area, &mut buffer);
+    }
+    assert!(buffer_text(&buffer).contains("Line 1."));
+    // A taller terminal does not invalidate lines already read at the same width.
+    render_editor(&editor, /*width*/ 40, /*height*/ 13);
+    editor.go_next_or_submit();
+    assert!(editor.submission.take().is_some());
+
+    editor.select_option(editor.options().len());
+    editor.handle_paste("My answer".into());
+    editor.render(area, &mut buffer);
+    editor.handle_key_event(KeyCode::PageUp.into());
+    editor.render(area, &mut buffer);
+    assert!(buffer_text(&buffer).contains("My answer"));
+    assert!(editor.cursor_pos(area).is_some());
+}
+
+#[test]
+fn paging_waits_for_the_current_choice_to_be_rendered() {
+    let mut editor = editor();
+    editor.state.pending.remove(/*index*/ 0);
+    editor.state.pending[0].question.options = Some(vec![
+        "First choice".into(),
+        "Oversized choice.\n\n".repeat(20),
+        "Third choice".into(),
+    ]);
+    let mut buffer = render_editor(&editor, /*width*/ 40, /*height*/ 12);
+    editor.handle_key_event(KeyCode::Down.into());
+    editor.handle_key_event(KeyCode::PageDown.into());
+    assert_eq!(editor.selected_option_index(), Some(1));
+    editor.render(buffer.area, &mut buffer);
+    editor.handle_key_event(KeyCode::PageDown.into());
+    assert_eq!(editor.selected_option_index(), Some(1));
+}
+
+#[test]
+fn leaving_a_clipped_choice_cannot_submit_it_or_the_previous_choice() {
+    for key in [KeyCode::Down, KeyCode::Char('2')] {
+        let mut editor = editor();
+        editor.state.pending[0].question.options =
+            Some(vec!["Stable".into(), "Canary ".repeat(/*n*/ 60)]);
+        editor.select_option(/*index*/ 0);
+        editor.set_expanded(/*expanded*/ true);
+        render_editor(&editor, /*width*/ 30, /*height*/ 10);
+        editor.go_next_or_submit();
+        assert!(editor.navigate(/*forward*/ false));
+        render_editor(&editor, /*width*/ 30, /*height*/ 10);
+        editor.handle_key_event(key.into());
+        render_editor(&editor, /*width*/ 30, /*height*/ 10);
+        assert!(editor.navigate(/*forward*/ true));
+        render_editor(&editor, /*width*/ 30, /*height*/ 10);
+        editor.skip();
+        assert!(editor.submission.is_none(), "{key:?}");
+    }
+}
+
+#[test]
+fn empty_paste_does_not_queue_another_answer() {
+    let mut editor = editor();
+    editor.append("last", &[question("Last?", /*options*/ None)]);
+    editor.set_expanded(/*expanded*/ true);
+    editor.handle_paste("first".into());
+    editor.confirm_answer(/*queued*/ true);
+    assert!(editor.navigate(/*forward*/ false));
+    editor
+        .composer
+        .set_text_content(String::new(), vec![], vec![]);
+    editor.handle_paste(" ".repeat(/*n*/ 5000));
+    assert!(editor.navigate(/*forward*/ true));
+    editor.handle_paste("Linux".into());
+    editor.go_next_or_submit();
+    let panel = buffer_text(&render_editor(
+        &editor, /*width*/ 80, /*height*/ 18,
+    ));
+    assert!(panel.contains("skip and send"), "{panel}");
+    editor.skip();
+    let reply = editor.submission.unwrap();
+    assert!(!reply.queued);
+    assert_eq!(
+        crate::async_question_reply::display_text(&reply.text).unwrap(),
+        "> Second\n\nLinux"
+    );
 }
